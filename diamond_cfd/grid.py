@@ -19,6 +19,8 @@ from .geometry import DiamondAirfoil
 
 def _stretched(n: int, length: float, h0: float) -> np.ndarray:
     """n+1 points on [0, length], first spacing ~h0, geometric growth."""
+    if n == 0:
+        return np.array([0.0])
     if h0 * n >= length:
         return np.linspace(0.0, length, n + 1)
     lo, hi = 1.0 + 1e-9, 2.0
@@ -53,6 +55,12 @@ class GridSpec:
     x_down: float = 1.0      # downstream extent / chord
     height: float = 1.5      # far-field half-height / chord
     h_wall: float = 0.003    # first cell height at the wall / chord
+    # viscous (boundary-layer) normal distribution, used when growth > 0:
+    # geometric growth from h_wall up to h_max, uniform h_max up to y_cap,
+    # then geometric growth again to the far field. n_normal is then derived.
+    growth: float = 0.0
+    h_max: float = 0.01
+    y_cap: float = 0.4
 
     @classmethod
     def level(cls, name: str) -> "GridSpec":
@@ -114,22 +122,44 @@ class Grid:
         return self.upper.area.size + self.lower.area.size
 
 
-def make_grid(airfoil: DiamondAirfoil, spec: GridSpec | None = None) -> Grid:
+def boundary_layer_distribution(h0, growth, h_max, y_cap, height, growth_out=1.15):
+    """Normalised 0..1 wall-normal node distribution for viscous grids."""
+    y = [0.0]
+    h = h0
+    while y[-1] < y_cap:
+        y.append(y[-1] + h)
+        h = min(h * growth, h_max)
+    while y[-1] < height:
+        h *= growth_out
+        y.append(y[-1] + h)
+    y = np.array(y)
+    # stretch only the outermost part so the last node lands exactly on height
+    k = np.searchsorted(y, y_cap)
+    y[k:] = y_cap + (y[k:] - y_cap) * (height - y_cap) / (y[-1] - y_cap)
+    return y / height
+
+
+def make_grid(airfoil, spec: GridSpec | None = None) -> Grid:
+    """Grid around any body with .upper(x), .lower(x), .breakpoints, .validate()."""
     spec = spec or GridSpec()
     airfoil.validate()
     hc = 1.0 / spec.n_chord
     # chordwise nodes: breakpoints at LE, both ridges, TE
-    breaks = sorted({0.0, airfoil.x_u, airfoil.x_l, 1.0})
+    breaks = airfoil.breakpoints
     xs = [np.array([0.0])]
     for a, b in zip(breaks[:-1], breaks[1:]):
         n = max(4, int(round((b - a) * spec.n_chord)))
         xs.append(a + _two_sided(n, b - a, 0.5 * hc)[1:])
     x_air = np.concatenate(xs)
     x_upstream = -_stretched(spec.n_up, spec.x_up, 0.5 * hc)[::-1]
-    x_downstream = 1.0 + _stretched(spec.n_down, spec.x_down, 0.5 * hc)
+    x_downstream = 1.0 + _stretched(spec.n_down, spec.x_down, 0.5 * hc)  # n_down=0: outflow at TE
     x = np.concatenate([x_upstream[:-1], x_air, x_downstream[1:]])
 
-    s = _stretched(spec.n_normal, 1.0, spec.h_wall / spec.height)  # 0..1 from wall
+    if spec.growth > 0:
+        s = boundary_layer_distribution(spec.h_wall, spec.growth, spec.h_max, spec.y_cap,
+                                        spec.height)
+    else:
+        s = _stretched(spec.n_normal, 1.0, spec.h_wall / spec.height)  # 0..1 from wall
     yu_s = airfoil.upper(x)
     yl_s = airfoil.lower(x)
     H = spec.height

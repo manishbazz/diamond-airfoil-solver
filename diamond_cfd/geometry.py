@@ -61,6 +61,16 @@ class DiamondAirfoil:
         return -np.where(x <= self.x_l, self.t_l * x / self.x_l,
                          self.t_l * (1 - x) / (1 - self.x_l)) * ((x >= 0) & (x <= 1))
 
+    @property
+    def breakpoints(self):
+        """Chordwise positions where the surface has a kink (grid nodes go here)."""
+        return sorted({0.0, self.x_u, self.x_l, 1.0})
+
+    def wall_polyline(self):
+        """List of wall polylines [(x array, y array), ...] for wall distance."""
+        return [(np.array([0.0, self.x_u, 1.0]), np.array([0.0, self.t_u, 0.0])),
+                (np.array([0.0, self.x_l, 1.0]), np.array([0.0, -self.t_l, 0.0]))]
+
     def panels(self):
         """Four panels as (name, (x0,y0), (x1,y1), side) going LE -> TE."""
         return [

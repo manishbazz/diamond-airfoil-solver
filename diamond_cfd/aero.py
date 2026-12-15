@@ -15,7 +15,7 @@ from .viscous import (ViscousModel, friction_coefficients, pieces_from_euler,
 class AeroResult:
     cl: float
     cd: float
-    cd_wave: float
+    cd_wave: float          # pressure drag (wave drag; for RANS includes viscous effects)
     cd_friction: float
     cm_le: float
     fidelity: str
@@ -37,9 +37,23 @@ def evaluate(airfoil: DiamondAirfoil, mach: float, alpha_deg: float,
              grid: GridSpec | str = "coarse", return_solution: bool = False, **solve_kw):
     """Evaluate a diamond airfoil.
 
-    fidelity: "theory" (exact shock-expansion, ~1 ms) or "euler" (CFD, seconds).
-    viscous: friction model, or None for inviscid only.
+    fidelity: "theory" (exact shock-expansion, ~1 ms), "euler" (inviscid CFD +
+        friction correlation, seconds) or "rans" (Navier-Stokes + k-omega SST,
+        minutes; resolves boundary layers, shock/boundary-layer interaction and
+        separation, so friction comes from the solution itself).
+    viscous: freestream conditions and friction model (p_inf, T_inf, chord set the
+        Reynolds number for "rans"), or None for inviscid only.
+    grid: grid preset ("coarse", "medium", "fine") or a GridSpec.
     """
+    if fidelity == "rans":
+        from .rans import RansConfig, RansSolver
+        vm = viscous or ViscousModel()
+        cfg = RansConfig(mach=mach, alpha_deg=alpha_deg, reynolds=vm.reynolds(mach),
+                         T_inf=vm.T_inf)
+        sol = RansSolver(airfoil, cfg, grid).solve(**solve_kw)
+        res = AeroResult(sol.cl, sol.cd, sol.cd_pressure, sol.cd_friction, sol.cm_le,
+                         "rans", sol.converged, sol.wall_time)
+        return (res, sol) if return_solution else res
     if fidelity == "theory":
         th = shock_expansion(airfoil, mach, alpha_deg)
         dcl, dcd = (friction_coefficients(viscous, mach, alpha_deg, pieces_from_theory(th))
@@ -47,7 +61,7 @@ def evaluate(airfoil: DiamondAirfoil, mach: float, alpha_deg: float,
         res = AeroResult(th.cl + dcl, th.cd + dcd, th.cd, dcd, th.cm_le, "theory")
         return (res, th) if return_solution else res
     if fidelity != "euler":
-        raise ValueError("fidelity must be 'theory' or 'euler'")
+        raise ValueError("fidelity must be 'theory', 'euler' or 'rans'")
     sol: EulerResult = EulerSolver(airfoil, FlowConditions(mach, alpha_deg), grid).solve(**solve_kw)
     dcl, dcd = (friction_coefficients(viscous, mach, alpha_deg, pieces_from_euler(sol))
                 if viscous else (0.0, 0.0))

@@ -8,11 +8,13 @@ airfoil's dimensions for lift-to-drag ratio. The project is 2-D only.
 
 | module | what it does |
 |---|---|
+| `diamond_cfd/rans.py` | Compressible RANS: Navier-Stokes + Menter k-ω SST-2003, no-slip adiabatic walls, Sutherland viscosity, y+≈1 grids, implicit matrix-free LU-SGS. Resolves boundary layers, shock/boundary-layer interaction and separation |
+| `diamond_cfd/bodies.py` | Flat plate and compression ramp used to validate the viscous solver |
 | `diamond_cfd/euler.py` | Finite-volume Euler solver: HLLC Riemann solver, MUSCL (van Leer) reconstruction, SSP-RK3 with local time stepping, numba-parallel kernels |
 | `diamond_cfd/grid.py` | Two-block structured H-grid fitted to the airfoil; `coarse` / `medium` / `fine` presets |
 | `diamond_cfd/theory.py` | Exact shock-expansion theory (oblique shock + Prandtl-Meyer), the validation reference and a 1 ms surrogate |
 | `diamond_cfd/viscous.py` | Skin-friction drag from the inviscid edge state (Eckert reference temperature, turbulent / laminar / transition) |
-| `diamond_cfd/aero.py` | `evaluate(airfoil, mach, alpha, fidelity="euler" or "theory")` returns Cl, Cd (wave + friction), L/D |
+| `diamond_cfd/aero.py` | `evaluate(airfoil, mach, alpha, fidelity="theory" / "euler" / "rans")` returns Cl, Cd (pressure + friction), L/D |
 | `diamond_cfd/env.py` | Gymnasium RL environment; reward = L/D, actions nudge the design |
 
 Design variables: thickness t/c (lower bound = structural limit), upper/lower
@@ -32,9 +34,23 @@ Against exact shock-expansion theory, inviscid (full table in [docs/validation.m
 Panel pressures match theory to 0.1 kPa. Across Mach 1.8 to 4, alpha 0 to 6 deg
 and asymmetric shapes, the medium grid is within 0.2% on Cl and Cd.
 
-Limits: no shock/boundary-layer interaction or separation (friction is a
-correlation added to the inviscid result), and a detached bow shock (very
-thick wedge or low Mach) is reported as an invalid design in theory mode.
+Limits of the `euler` and `theory` fidelities: no shock/boundary-layer
+interaction or separation (friction is a correlation added to the inviscid
+result). Use `rans` for those. A detached bow shock (very thick wedge or low
+Mach) is reported as an invalid design in theory mode.
+
+### Three fidelities
+
+| fidelity | physics | time per design (4 cores) | use |
+|---|---|---|---|
+| `theory` | exact shock-expansion + friction correlation | ~1 ms | RL training |
+| `euler` | inviscid CFD + friction correlation | ~1.5 s (coarse) | screening, shocks from any shape |
+| `rans` | Navier-Stokes + k-ω SST, y+ ≈ 1 | ~2-15 min | final ranking, separation, Fluent-equivalent |
+
+RANS validation (flat plates vs Blasius and van Driest II, Settles 24°
+compression ramp, and the diamond itself) is in
+[docs/validation_rans.md](docs/validation_rans.md); regenerate with
+`python scripts/validate_rans.py`.
 
 ## Quick start
 
@@ -66,9 +82,9 @@ env = DiamondAirfoilEnv(EnvConfig(mach=3.0, fidelity="theory",
 # from stable_baselines3 import PPO; PPO("MlpPolicy", env).learn(50_000)
 ```
 
-Train on `fidelity="theory"` (about 1 ms per step), then fine-tune or check the
-best designs on `fidelity="euler"` (about 1.5 s per step on the coarse grid).
-Results are cached per design.
+Train on `fidelity="theory"` (about 1 ms per step), then check the best designs
+on `fidelity="euler"` (about 1.5 s) and re-rank the shortlist with
+`fidelity="rans"` (minutes each). Results are cached per design.
 
 ## Conditions and units
 
@@ -76,3 +92,10 @@ Non-dimensional inside the solver (chord 1, rho_inf 1, a_inf 1). The friction
 model needs dimensional freestream values: defaults are p_inf 70.5 kPa (the
 Fluent case), T_inf 268.7 K (ISA at that pressure, about 3 km) and chord 1 m.
 Set them to match your case, since friction drag depends on Reynolds number.
+For `rans` they set the Reynolds number (`ViscousModel.reynolds(mach)`) and the
+grid's first-cell height is chosen automatically for y+ ≈ 1.
+
+```python
+r, sol = evaluate(af, 3.0, 2.77, fidelity="rans", grid="medium", return_solution=True)
+print(r.cl, r.cd_wave, r.cd_friction, sol.separated, sol.y_plus_max)
+```
