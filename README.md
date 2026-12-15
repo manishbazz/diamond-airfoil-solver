@@ -1,3 +1,78 @@
 # diamond-airfoil-solver
 
-2-D compressible flow solver and RL environment for supersonic diamond airfoils.
+2-D compressible flow solver for supersonic diamond (double-wedge) airfoils, built
+to replace Ansys Fluent inside a reinforcement-learning loop that optimises the
+airfoil's dimensions for lift-to-drag ratio. The project is 2-D only.
+
+## What's inside
+
+| module | what it does |
+|---|---|
+| `diamond_cfd/euler.py` | Finite-volume Euler solver: HLLC Riemann solver, MUSCL (van Leer) reconstruction, SSP-RK3 with local time stepping, numba-parallel kernels |
+| `diamond_cfd/grid.py` | Two-block structured H-grid fitted to the airfoil; `coarse` / `medium` / `fine` presets |
+| `diamond_cfd/theory.py` | Exact shock-expansion theory (oblique shock + Prandtl-Meyer), the validation reference and a 1 ms surrogate |
+| `diamond_cfd/viscous.py` | Skin-friction drag from the inviscid edge state (Eckert reference temperature, turbulent / laminar / transition) |
+| `diamond_cfd/aero.py` | `evaluate(airfoil, mach, alpha, fidelity="euler" or "theory")` returns Cl, Cd (wave + friction), L/D |
+| `diamond_cfd/env.py` | Gymnasium RL environment; reward = L/D, actions nudge the design |
+
+Design variables: thickness t/c (lower bound = structural limit), upper/lower
+thickness split, upper and lower ridge positions, angle of attack. A
+`symmetric` design space (t/c, ridge position, alpha) is also available.
+
+## Accuracy
+
+Against exact shock-expansion theory, inviscid (full table in [docs/validation.md](docs/validation.md)):
+
+| Fluent Mach 3 case (t/c 0.105, alpha 2.77 deg) | cells | Cl error | Cd error | time |
+|---|---|---|---|---|
+| coarse | 11.5k | -0.04% | -0.34% | ~1.5 s |
+| medium | 43k | -0.05% | -0.17% | ~8 s |
+| fine | 166k | -0.03% | -0.09% | ~55 s |
+
+Panel pressures match theory to 0.1 kPa. Across Mach 1.8 to 4, alpha 0 to 6 deg
+and asymmetric shapes, the medium grid is within 0.2% on Cl and Cd.
+
+Limits: no shock/boundary-layer interaction or separation (friction is a
+correlation added to the inviscid result), and a detached bow shock (very
+thick wedge or low Mach) is reported as an invalid design in theory mode.
+
+## Quick start
+
+```bash
+pip install -e ".[dev]"
+pytest                                    # physics benchmarks + env checks
+python scripts/validate.py                # regenerate docs/validation.md and plots
+python scripts/optimize_demo.py --mach 3 --tmin 0.05
+```
+
+```python
+from diamond_cfd.geometry import DiamondAirfoil
+from diamond_cfd.aero import evaluate
+from diamond_cfd.viscous import ViscousModel
+
+af = DiamondAirfoil.from_half_angle(6.02)
+r = evaluate(af, mach=3.0, alpha_deg=2.77, fidelity="euler", grid="coarse",
+             viscous=ViscousModel(p_inf=70.5e3, T_inf=268.7, chord=1.0))
+print(r.cl, r.cd, r.l_over_d)
+```
+
+### RL
+
+```python
+from diamond_cfd.env import DiamondAirfoilEnv, EnvConfig, DesignSpace
+env = DiamondAirfoilEnv(EnvConfig(mach=3.0, fidelity="theory",
+                                  space=DesignSpace(thickness=(0.05, 0.12))))
+# e.g. with stable-baselines3:
+# from stable_baselines3 import PPO; PPO("MlpPolicy", env).learn(50_000)
+```
+
+Train on `fidelity="theory"` (about 1 ms per step), then fine-tune or check the
+best designs on `fidelity="euler"` (about 1.5 s per step on the coarse grid).
+Results are cached per design.
+
+## Conditions and units
+
+Non-dimensional inside the solver (chord 1, rho_inf 1, a_inf 1). The friction
+model needs dimensional freestream values: defaults are p_inf 70.5 kPa (the
+Fluent case), T_inf 268.7 K (ISA at that pressure, about 3 km) and chord 1 m.
+Set them to match your case, since friction drag depends on Reynolds number.
