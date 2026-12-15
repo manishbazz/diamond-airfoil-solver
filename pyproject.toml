@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "diamond-cfd"
+version = "0.1.0"
+description = "2-D compressible Euler solver and RL environment for supersonic diamond airfoils"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24", "numba>=0.58", "matplotlib>=3.7"]
+
+[project.optional-dependencies]
+rl = ["gymnasium>=0.29"]
+dev = ["pytest", "gymnasium>=0.29"]
+
+[tool.setuptools]
+packages = ["diamond_cfd"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
