@@ -7,10 +7,10 @@ name = "diamond-cfd"
 version = "0.1.0"
 description = "2-D compressible Euler solver and RL environment for supersonic diamond airfoils"
 requires-python = ">=3.10"
-dependencies = ["numpy>=1.24", "numba>=0.58", "matplotlib>=3.7"]
+dependencies = ["numpy>=1.24", "numba>=0.58", "matplotlib>=3.7", "scipy>=1.11"]
 
 [project.optional-dependencies]
-rl = ["gymnasium>=0.29"]
+rl = ["gymnasium>=0.29", "stable-baselines3>=2.3", "torch>=2.9"]
 dev = ["pytest", "gymnasium>=0.29"]
 
 [tool.setuptools]

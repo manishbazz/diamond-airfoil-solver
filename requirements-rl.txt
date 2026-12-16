@@ -1,0 +1,4 @@
+# Optional: PPO reinforcement-learning agent (python -m pip install -r requirements-rl.txt)
+-r requirements.txt
+stable-baselines3>=2.3
+torch>=2.9
