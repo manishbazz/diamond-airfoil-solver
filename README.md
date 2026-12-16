@@ -86,6 +86,33 @@ Train on `fidelity="theory"` (about 1 ms per step), then check the best designs
 on `fidelity="euler"` (about 1.5 s) and re-rank the shortlist with
 `fidelity="rans"` (minutes each). Results are cached per design.
 
+## Finding the best design (global optimisation)
+
+```bash
+python -m pip install -r requirements.txt        # add requirements-rl.txt for the PPO agent
+python scripts/train_optimizer.py                # Mach 3 case from configs/mach3.json
+python scripts/train_optimizer.py --w-drag 0.5   # weight drag as well as L/D
+python scripts/train_optimizer.py --rans-top 0   # skip RANS for a quick (~3 min) run
+```
+
+1. **Global exploration.** A scrambled Sobol sample (16k designs by default) covers
+   the whole design space evenly, so no region is skipped and the optimum found
+   is the global one, not just the nearest local peak.
+2. **Refinement from many starts.** SLSQP from the best distinct sample points and
+   from random points, a cross-entropy search, and a PPO agent
+   (stable-baselines3) trained on the theory environment, for each seed.
+3. **Checks.** The optimum must match or beat the best random design, and every
+   seed must land on the same design.
+4. **Trade-off.** The Pareto front of L/D against Cd (best L/D for each drag cap).
+   Minimum drag alone gives zero lift, so the front shows what each drag
+   saving costs in L/D. Use `--w-drag` or `--cl-min` to choose a point on it.
+5. **Re-ranking.** The top distinct designs are re-evaluated with Euler and
+   the best few with RANS.
+
+Objective: `J = (L/D)/LD_ref - w_drag * Cd/Cd_ref`, with `Cl >= cl_min`.
+Results go to `results/<name>/report.md` with `summary.json`, `sample.csv`
+and plots.
+
 ## Conditions and units
 
 Non-dimensional inside the solver (chord 1, rho_inf 1, a_inf 1). The friction

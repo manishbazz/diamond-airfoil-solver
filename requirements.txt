@@ -1,0 +1,7 @@
+# Core: solver, theory/Euler/RANS, optimiser (python -m pip install -r requirements.txt)
+numpy>=1.24
+numba>=0.58
+scipy>=1.11
+matplotlib>=3.7
+gymnasium>=0.29
+pytest
