@@ -72,7 +72,7 @@ class DesignSpace:
 @dataclass
 class EnvConfig:
     mach: float | tuple = 3.0            # fixed, or (lo, hi) sampled each episode
-    fidelity: str = "theory"             # "theory" (fast) or "euler" (CFD)
+    fidelity: str = "theory"             # "theory" (ms), "euler" (s) or "rans" (min)
     grid: str = "coarse"                 # Euler grid preset
     viscous: ViscousModel | None = field(default_factory=ViscousModel)
     space: DesignSpace = field(default_factory=DesignSpace)
