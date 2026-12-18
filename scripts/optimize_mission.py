@@ -213,7 +213,7 @@ def _js(o):
 
 def plots(out, cfg, ev, best_af, top, baselines, base_res, mc_ld):
     # shapes
-    fig, ax = plt.subplots(figsize=(8, 3.2))
+    fig, ax = plt.subplots(figsize=(8, 3.8))
     for (lab, af), ls in zip(baselines.items(), ["--", ":", "-."]):
         ox, oy = af.outline()
         ax.plot(ox, oy, ls, lw=1.2, label=lab)
@@ -223,7 +223,7 @@ def plots(out, cfg, ev, best_af, top, baselines, base_res, mc_ld):
     ax.set_aspect("equal")
     ax.set_xlabel("x / c")
     ax.set_ylabel("y / c")
-    ax.legend(fontsize=7, loc="upper right", ncol=2)
+    ax.legend(fontsize=7, loc="upper center", bbox_to_anchor=(0.5, -0.35), ncol=3)
     ax.set_title("Sections (true aspect ratio)")
     fig.tight_layout()
     fig.savefig(out / "shapes.png", dpi=130)
@@ -276,7 +276,7 @@ def report(out, name, s, cfg, ev):
          "## Assumptions (placeholders, change in the config)", "",
          f"- Wing loading W/S = {cfg.wing_loading:.0f} N/m^2, altitude {cfg.altitude} m (ISA), "
          f"chord {cfg.chord} m, {cfg.regime} friction.",
-         f"- Cruise Mach numbers {cfg.machs} with weights {list(np.round(cfg.w, 3))}.",
+         f"- Cruise Mach numbers {cfg.machs} with weights {[round(float(w), 3) for w in cfg.w]}.",
          "- Required Cl per Mach (lift = weight): " +
          ", ".join(f"M{M}: {c:.4f}" for M, c in zip(cfg.machs, s["cl_req"])) + ".",
          "- Reynolds number per Mach: " +
