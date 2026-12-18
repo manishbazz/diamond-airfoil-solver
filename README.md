@@ -16,6 +16,7 @@ airfoil's dimensions for lift-to-drag ratio. The project is 2-D only.
 | `diamond_cfd/viscous.py` | Skin-friction drag from the inviscid edge state (Eckert reference temperature, turbulent / laminar / transition) |
 | `diamond_cfd/aero.py` | `evaluate(airfoil, mach, alpha, fidelity="theory" / "euler" / "rans")` returns Cl, Cd (pressure + friction), L/D |
 | `diamond_cfd/env.py` | Gymnasium RL environment; reward = L/D, actions nudge the design |
+| `diamond_cfd/mission.py` | Practical (mission) design: least drag at the lift the vehicle needs, over several Mach numbers, with structural, alpha and centre-of-pressure limits |
 
 Design variables: thickness t/c (lower bound = structural limit), upper/lower
 thickness split, upper and lower ridge positions, angle of attack. A
@@ -112,6 +113,34 @@ python scripts/train_optimizer.py --rans-top 0   # skip RANS for a quick (~3 min
 Objective: `J = (L/D)/LD_ref - w_drag * Cd/Cd_ref`, with `Cl >= cl_min`.
 Results go to `results/<name>/report.md` with `summary.json`, `sample.csv`
 and plots.
+
+## Practical design for a real vehicle (mission optimisation)
+
+Peak L/D at one Mach number is not what a vehicle needs. `scripts/optimize_mission.py`
+designs the section to carry a given weight over several cruise Mach numbers:
+
+```bash
+python scripts/optimize_mission.py                       # configs/mission_drone.json (placeholders)
+python scripts/optimize_mission.py --rans-top 0          # skip RANS (~20 min instead of ~1-2 h)
+python scripts/optimize_mission.py --alpha-mode fixed --alpha-fixed 0 --name mission_drone_alpha0
+python scripts/optimize_mission.py --wing-loading 3000 --altitude 15000 --name heavier_higher
+```
+
+- **Lift requirement** from wing loading and ISA altitude: `Cl_req = (W/S) / q` at each Mach.
+- **Objective**: weighted drag per unit weight, `J = sum w_i Cd_i / Cl_req,i`;
+  mission L/D = 1/J.
+- **Alpha**: trimmed at each Mach to give `Cl_req`, limited to a range (default
+  0-4 deg), or fixed (e.g. 0 deg) so lift has to come from the shape.
+- **Constraints**: minimum t/c, minimum cross-section area, minimum spar depth
+  over a chord range, minimum leading/trailing-edge included angles,
+  centre-of-pressure travel across the Mach range, attached shocks.
+- **Checks**: Euler re-rank of the top designs at every Mach, RANS for the best,
+  and the effect of +/-0.5 deg manufacturing errors on each face angle (one at a
+  time and Monte Carlo, alpha re-trimmed).
+
+All flight values in `configs/mission_drone.json` are placeholders; set them to
+the vehicle. `scripts/validate_example.py` checks the solver on the owner's
+asymmetric example design at 0 deg ([docs/validation_example.md](docs/validation_example.md)).
 
 ## Conditions and units
 
